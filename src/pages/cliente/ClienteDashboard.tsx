@@ -5,16 +5,16 @@ import { ClientHoy } from './components/ClientHoy';
 import { ClientProgress } from './components/ClientProgress';
 import { ClientProfile } from './components/ClientProfile';
 import ClientMembership from './components/ClientMembership';
-import ClientSettings from './components/ClientSettings'; // ✅ Sin props
+import ClientSettings from './components/ClientSettings';
 import { api } from '../../api';
 
-// Interfaces actualizadas
+// Interfaces
 interface User {
     _id: string;
     name: string;
     email: string;
     role: string;
-    currentMembership?: string;
+    currentMembership?: string | { _id: string; name: string; isDefault?: boolean; isTrial?: boolean };
     membershipExpiresAt?: string;
     membershipAssignedAt?: string;
     profilePhoto?: string;
@@ -41,6 +41,13 @@ interface CurrentMembershipInfo {
     isExpired: boolean;
 }
 
+// Interface para props comunes
+interface CommonComponentProps {
+    user: User;
+    membership: string;
+    currentMembershipInfo: CurrentMembershipInfo | null;
+}
+
 export function ClienteDashboard() {
     const [activeView, setActiveView] = useState<'dashboard' | 'hoy' | 'membresias' | 'progreso' | 'perfil' | 'ajustes'>('dashboard');
     const [user, setUser] = useState<User | null>(null);
@@ -59,7 +66,7 @@ export function ClienteDashboard() {
                     throw new Error('No se encontraron datos de usuario');
                 }
 
-                const parsedUser = JSON.parse(userData);
+                const parsedUser: User = JSON.parse(userData);
                 setUser(parsedUser);
 
                 try {
@@ -67,7 +74,7 @@ export function ClienteDashboard() {
                     if (membershipResponse.data.success) {
                         setCurrentMembership(membershipResponse.data.data);
                         
-                        const updatedUser = {
+                        const updatedUser: User = {
                             ...parsedUser,
                             currentMembership: membershipResponse.data.data.membership?._id,
                             membershipExpiresAt: membershipResponse.data.data.expiresAt,
@@ -92,21 +99,29 @@ export function ClienteDashboard() {
         loadUserData();
     }, []);
 
-    const getDisplayMembership = () => {
+    const getDisplayMembership = (): string => {
         if (currentMembership?.membership) {
             return currentMembership.membership.name;
         }
         if (user?.currentMembership) {
-            return "Cargando...";
+            if (typeof user.currentMembership === 'string') {
+                return user.currentMembership;
+            } else if (user.currentMembership && typeof user.currentMembership === 'object') {
+                return user.currentMembership.name || "Cargando...";
+            }
         }
         return "Semilla";
     };
 
-    const getMembershipStatus = () => {
+    const getMembershipStatus = (): string => {
         if (currentMembership) {
             return currentMembership.isActive ? 'Activa' : 'Inactiva';
         }
         return 'Sin información';
+    };
+
+    const handleNavigate = (view: "dashboard" | "hoy" | "membresias" | "progreso" | "perfil" | "ajustes") => {
+        setActiveView(view);
     };
 
     const logout = () => {
@@ -162,8 +177,9 @@ export function ClienteDashboard() {
     }
 
     const renderActiveView = () => {
-        const userWithMembership = {
-            ...user,
+        // ✅ CORREGIDO: Props por separado, no objeto combinado
+        const commonProps: CommonComponentProps = {
+            user: user,
             membership: getDisplayMembership(),
             currentMembershipInfo: currentMembership
         };
@@ -177,19 +193,19 @@ export function ClienteDashboard() {
                         membershipStatus={getMembershipStatus()}
                         daysRemaining={currentMembership?.daysRemaining || 0}
                         isActive={currentMembership?.isActive || false}
-                        onNavigate={setActiveView}
+                        onNavigate={handleNavigate}
                     />
                 );
             case 'hoy':
-                return <ClientHoy user={userWithMembership} />;
+                return <ClientHoy {...commonProps} />;
             case 'membresias':
-                return <ClientMembership user={userWithMembership} />;
+                return <ClientMembership {...commonProps} />;
             case 'progreso':
-                return <ClientProgress user={userWithMembership} />;
+                return <ClientProgress {...commonProps} />;
             case 'perfil':
-                return <ClientProfile user={userWithMembership} />;
+                return <ClientProfile {...commonProps} />;
             case 'ajustes':
-                return <ClientSettings />; // ✅ CORREGIDO: sin props
+                return <ClientSettings />;
             default:
                 return (
                     <ClientMainDashboard 
@@ -198,7 +214,7 @@ export function ClienteDashboard() {
                         membershipStatus={getMembershipStatus()}
                         daysRemaining={currentMembership?.daysRemaining || 0}
                         isActive={currentMembership?.isActive || false}
-                        onNavigate={setActiveView}
+                        onNavigate={handleNavigate}
                     />
                 );
         }
@@ -207,8 +223,12 @@ export function ClienteDashboard() {
     return (
         <ClientLayout
             user={{
-                ...user,
-                membership: getDisplayMembership()
+                _id: user._id,
+                name: user.name,
+                email: user.email,
+                role: user.role,
+                membership: getDisplayMembership(),
+                profilePhoto: user.profilePhoto
             }}
             activeView={activeView}
             onViewChange={setActiveView}
